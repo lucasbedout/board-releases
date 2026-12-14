@@ -1,5 +1,5 @@
 #!/bin/sh
-# Installs or updates Board from the latest release. Usage:
+# Installs Board from the latest release, or replaces the copy that is already there. Sessions and settings are kept. Usage:
 #   curl -fsSL https://raw.githubusercontent.com/lucasbedout/board-releases/main/install.sh | sh
 set -e
 DEST="${BOARD_INSTALL_DIR:-/Applications}"
@@ -16,7 +16,14 @@ echo "Downloading Board $VERSION"
 curl -fsSL -o "$TMP/Board.zip" "$URL"
 [ "$(shasum -a 256 "$TMP/Board.zip" | cut -d' ' -f1)" = "$SUM" ] || { echo "The download does not match the published checksum." >&2; exit 1; }
 ditto -x -k "$TMP/Board.zip" "$TMP"
-if pgrep -f "$DEST/Board.app/Contents/MacOS/Board" >/dev/null; then echo "Quit Board first, then run this again." >&2; exit 1; fi
+# Board is already here and open: quit it, and wait for it to be gone.
+RUNNING="$(pgrep -f "$DEST/Board.app/Contents/MacOS/Board" || true)"
+if [ -n "$RUNNING" ]; then
+  echo "Quitting Board"
+  kill $RUNNING 2>/dev/null || true
+  i=0; while pgrep -f "$DEST/Board.app/Contents/MacOS/Board" >/dev/null && [ $i -lt 50 ]; do sleep 0.2; i=$((i+1)); done
+  if pgrep -f "$DEST/Board.app/Contents/MacOS/Board" >/dev/null; then echo "Board did not quit. Quit it, then run this again." >&2; exit 1; fi
+fi
 rm -rf "$DEST/Board.app"
 mv "$TMP/Board.app" "$DEST/Board.app"
 echo "Installed Board $VERSION in $DEST"
