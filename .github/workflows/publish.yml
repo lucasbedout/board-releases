@@ -1,0 +1,24 @@
+# Publishes a build that Board's private repository pushed to the dist branch, then removes the branch.
+name: Publish
+on:
+  push:
+    branches: [dist]
+permissions:
+  contents: write
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          V=$(sed -n 's/.*"version":"\([0-9.]*\)".*/\1/p' latest.json)
+          [ -n "$V" ] || { echo "latest.json has no version"; exit 1; }
+          echo "$(sed -n 's/.*"sha256":"\([a-f0-9]*\)".*/\1/p' latest.json)  Board.zip" | sha256sum -c -
+          if gh release view "v$V" >/dev/null 2>&1; then
+            echo "v$V is already published."
+          else
+            gh release create "v$V" Board.dmg Board.zip latest.json --target main --title "Board $V" --notes-file notes.txt
+          fi
+          git push origin --delete dist
